@@ -1,7 +1,8 @@
 {
-  "latest_version": "1.0.4",
+  "_comment": "The app now uses GitHub Releases API as the primary source for updates. This file serves as a fallback.",
+  "latest_version": "1.0.5",
   "min_required_version": "1.0.0",
-  "update_url": "https://github.com/whoisadheep/GridCRM/releases/latest/download/app-release.apk",
-  "release_notes": "Redesigned Sign Up page, real-time subscription status sync, and exact trial countdown.",
+  "update_url": "https://github.com/whoisadheep/GridCRM/releases/download/1.0.5/app-release.apk",
+  "release_notes": "Added technician image upload and automatic GitHub updates.",
   "force_update": false
 }

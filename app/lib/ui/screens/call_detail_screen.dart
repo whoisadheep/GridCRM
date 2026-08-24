@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:clay_containers/clay_containers.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/sync_service.dart';
 import '../../core/settings.dart';
+import '../../core/image_upload_service.dart';
 import '../../models/call.dart';
 import 'customer_profile_screen.dart';
 import 'confirm_screen.dart';
@@ -20,6 +23,7 @@ class CallDetailScreen extends ConsumerStatefulWidget {
 class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
   Call? _call;
   bool _loading = true;
+  bool _isUploading = false;
   final _noteCtrl = TextEditingController();
 
   @override
@@ -118,6 +122,43 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open WhatsApp.')));
       }
     }
+  }
+
+  Future<void> _pickAndUploadImage() async {
+    final picker = ImagePicker();
+    final pickedFile = await picker.pickImage(source: ImageSource.camera, imageQuality: 70, maxWidth: 1280);
+    
+    if (pickedFile != null) {
+      setState(() => _isUploading = true);
+      try {
+        final uploadService = ref.read(imageUploadServiceProvider);
+        await uploadService.uploadImage(widget.callId, pickedFile);
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Upload failed: $e')));
+        }
+      } finally {
+        if (mounted) setState(() => _isUploading = false);
+      }
+    }
+  }
+
+  void _showFullScreenImage(String base64Data) {
+    final bytes = base64Decode(base64Data);
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          iconTheme: const IconThemeData(color: Colors.white),
+        ),
+        body: Center(
+          child: InteractiveViewer(
+            child: Image.memory(bytes),
+          ),
+        ),
+      ),
+    ));
   }
 
   @override
@@ -334,6 +375,144 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
               ],
             ),
             
+            const SizedBox(height: 32),
+            
+            // Photos Section
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Photos', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                GestureDetector(
+                  onTap: _isUploading ? null : _pickAndUploadImage,
+                  child: ClayContainer(
+                    color: baseColor,
+                    height: 40,
+                    width: 40,
+                    borderRadius: 20,
+                    depth: 10,
+                    child: _isUploading
+                        ? const Padding(
+                            padding: EdgeInsets.all(8.0),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.camera_alt, color: Colors.blue, size: 20),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            StreamBuilder<List<CallImage>>(
+              stream: ref.read(imageUploadServiceProvider).streamCallImages(widget.callId),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final images = snapshot.data ?? [];
+                if (images.isEmpty) {
+                  return const Text('No photos attached.', style: TextStyle(color: Colors.grey));
+                }
+                
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    childAspectRatio: 0.8,
+                  ),
+                  itemCount: images.length,
+                  itemBuilder: (context, index) {
+                    final img = images[index];
+                    final imageBytes = base64Decode(img.base64Data);
+                    return GestureDetector(
+                      onTap: () => _showFullScreenImage(img.base64Data),
+                      child: ClayContainer(
+                        color: baseColor,
+                        borderRadius: 12,
+                        depth: 10,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.memory(
+                                imageBytes,
+                                fit: BoxFit.cover,
+                              ),
+                              Positioned(
+                                bottom: 0,
+                                left: 0,
+                                right: 0,
+                                child: Container(
+                                  color: Colors.black54,
+                                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        img.uploadedBy,
+                                        style: const TextStyle(color: Colors.white, fontSize: 10, overflow: TextOverflow.ellipsis),
+                                      ),
+                                      Text(
+                                        '${img.uploadedAt.day}/${img.uploadedAt.month}/${img.uploadedAt.year}',
+                                        style: const TextStyle(color: Colors.white70, fontSize: 10),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (ref.read(roleProvider) == 'admin')
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: GestureDetector(
+                                    onTap: () async {
+                                      final confirm = await showDialog<bool>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          title: const Text('Delete Photo?'),
+                                          content: const Text('Are you sure you want to delete this photo?'),
+                                          actions: [
+                                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(ctx, true), 
+                                              child: const Text('Delete', style: TextStyle(color: Colors.red))
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirm == true) {
+                                        try {
+                                          await ref.read(imageUploadServiceProvider).deleteImage(widget.callId, img);
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+                                          }
+                                        }
+                                      }
+                                    },
+                                    child: Container(
+                                      decoration: const BoxDecoration(
+                                        color: Colors.black54,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      padding: const EdgeInsets.all(4),
+                                      child: const Icon(Icons.close, color: Colors.white, size: 16),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+
             const SizedBox(height: 32),
             const Text('Timeline', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 16),

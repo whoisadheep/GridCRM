@@ -89,7 +89,49 @@ class AppUpdateService {
         debugPrint("Error fetching PackageInfo: $e");
       }
 
-      // Fetching from Firebase Hosting instead of the python backend
+      try {
+        final githubResponse = await http.get(
+          Uri.parse('https://api.github.com/repos/whoisadheep/GridCRM/releases/latest'),
+          headers: {'User-Agent': 'GridCRM-AutoUpdater'},
+        ).timeout(const Duration(seconds: 5));
+
+        if (githubResponse.statusCode == 200) {
+          final data = jsonDecode(githubResponse.body) as Map<String, dynamic>;
+          
+          String latestVersion = data['tag_name'] as String? ?? '1.0.0';
+          if (latestVersion.startsWith('v')) {
+            latestVersion = latestVersion.substring(1);
+          }
+          
+          final releaseNotes = data['body'] as String? ?? 'A new version of GridCRM is available.';
+          
+          String updateUrl = 'https://github.com/whoisadheep/GridCRM/releases';
+          final assets = data['assets'] as List<dynamic>? ?? [];
+          for (var asset in assets) {
+            final downloadUrl = asset['browser_download_url'] as String?;
+            if (downloadUrl != null && downloadUrl.endsWith('.apk')) {
+              updateUrl = downloadUrl;
+              break;
+            }
+          }
+
+          final hasUpdate = AppUpdateInfo._isVersionHigher(currentVer, latestVersion);
+          
+          return AppUpdateInfo(
+            currentVersion: currentVer,
+            latestVersion: latestVersion,
+            minRequiredVersion: '1.0.0',
+            updateUrl: updateUrl,
+            releaseNotes: releaseNotes,
+            forceUpdate: false,
+            hasUpdate: hasUpdate,
+          );
+        }
+      } catch (e) {
+        debugPrint("Error fetching from GitHub API: $e. Falling back to Firebase...");
+      }
+
+      // Fallback to Firebase Hosting
       final response = await http.get(
         Uri.parse('https://grid-a4798.web.app/version.json'),
       ).timeout(const Duration(seconds: 5));
