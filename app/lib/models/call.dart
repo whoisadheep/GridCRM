@@ -1,6 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'customer.dart';
 import 'call_update.dart';
+import 'date_utils.dart';
 
 class Call {
   final String? id;
@@ -15,6 +15,7 @@ class Call {
   final String? updatedAt;
   final Customer? customer;
   final List<CallUpdate>? updates;
+  final int takenItemsPendingCount;
 
   Call({
     this.id,
@@ -29,14 +30,17 @@ class Call {
     this.updatedAt,
     this.customer,
     this.updates,
+    this.takenItemsPendingCount = 0,
   });
 
   factory Call.fromJson(Map<String, dynamic> json, {String? docId}) {
-    String? parseDate(dynamic dateStr) {
-      if (dateStr == null) return null;
-      if (dateStr is Timestamp) return dateStr.toDate().toIso8601String();
-      return dateStr.toString();
-    }
+    final updatesList = json['updates'] != null
+        ? (json['updates'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map((i) => CallUpdate.fromJson(i))
+            .toList()
+        : null;
+    updatesList?.sort((a, b) => (b.timestamp ?? '').compareTo(a.timestamp ?? ''));
 
     return Call(
       id: docId ?? json['id']?.toString(),
@@ -47,12 +51,15 @@ class Call {
       technicianAssigned: json['technician_assigned'],
       status: json['status'] ?? 'Pending',
       rawInput: json['raw_input'],
-      createdAt: parseDate(json['created_at']),
-      updatedAt: parseDate(json['updated_at']),
-      customer: json['customer'] != null ? Customer.fromJson(json['customer']) : null,
-      updates: json['updates'] != null 
-          ? (json['updates'] as List).map((i) => CallUpdate.fromJson(i)).toList()
+      createdAt: parseFirestoreDate(json['created_at']),
+      updatedAt: parseFirestoreDate(json['updated_at']),
+      customer: json['customer'] is Map<String, dynamic>
+          ? Customer.fromJson(json['customer'] as Map<String, dynamic>)
           : null,
+      updates: updatesList,
+      takenItemsPendingCount: (json['taken_items_pending_count'] is int)
+          ? json['taken_items_pending_count'] as int
+          : int.tryParse(json['taken_items_pending_count']?.toString() ?? '0') ?? 0,
     );
   }
 
@@ -70,6 +77,7 @@ class Call {
       'updated_at': updatedAt,
       'customer': customer?.toJson(),
       'updates': updates?.map((u) => u.toJson()).toList(),
+      'taken_items_pending_count': takenItemsPendingCount,
     };
   }
 }

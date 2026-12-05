@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'date_utils.dart';
 
 class CallUpdate {
   final String? id;
@@ -16,18 +16,12 @@ class CallUpdate {
   });
 
   factory CallUpdate.fromJson(Map<String, dynamic> json, {String? docId}) {
-    String? parseDate(dynamic dateStr) {
-      if (dateStr == null) return null;
-      if (dateStr is Timestamp) return dateStr.toDate().toIso8601String();
-      return dateStr.toString();
-    }
-
     return CallUpdate(
       id: docId ?? json['id']?.toString(),
       callId: json['call_id']?.toString(),
-      note: json['note'],
-      statusChange: json['status_change'],
-      timestamp: parseDate(json['timestamp']),
+      note: json['note']?.toString() ?? '',
+      statusChange: json['status_change']?.toString(),
+      timestamp: parseFirestoreDate(json['timestamp']),
     );
   }
 

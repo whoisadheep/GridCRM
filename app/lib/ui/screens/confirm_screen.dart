@@ -43,6 +43,12 @@ class _ConfirmScreenState extends ConsumerState<ConfirmScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _problemCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _saveCall() async {
     if (_phoneCtrl == null || _phoneCtrl!.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Phone is required')));
@@ -61,7 +67,6 @@ class _ConfirmScreenState extends ConsumerState<ConfirmScreen> {
       'technician_assigned': _selectedTech,
       'raw_input': widget.initialData['raw_input'] ?? '',
       'note': 'Call details updated manually.',
-      'raw_input': widget.initialData['raw_input'] ?? '',
     };
 
     try {
@@ -112,7 +117,10 @@ class _ConfirmScreenState extends ConsumerState<ConfirmScreen> {
     final calls = ref.watch(callsProvider);
     final techsAsync = ref.watch(techniciansProvider);
     final techs = techsAsync.value ?? [];
-    final techNames = techs.map((t) => t['name'] as String).toList();
+    final techNames = techs
+        .map((t) => t['name']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toList();
     
     // If AI assigned a tech that isn't in our loaded list yet (or was deleted),
     // we still need it in the dropdown to avoid an assertion error.
@@ -124,7 +132,7 @@ class _ConfirmScreenState extends ConsumerState<ConfirmScreen> {
     final Map<String, String> customers = {};
     for (var call in calls) {
       if (call.customer?.name != null && call.customer!.name!.isNotEmpty) {
-        customers[call.customer!.name!] = call.customer!.phone ?? '';
+        customers[call.customer!.name!] = call.customer!.phone;
       }
     }
     final uniqueCustomers = customers.entries.map((e) => {'name': e.key, 'phone': e.value}).toList();

@@ -24,6 +24,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isLoading = false;
   bool _isSignUp = false;
 
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    _nameController.dispose();
+    _pinController.dispose();
+    super.dispose();
+  }
+
   Future<void> _authenticate() async {
     setState(() => _isLoading = true);
     try {
@@ -43,11 +52,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
 
       final endpoint = _isSignUp ? '/register' : '/login';
-      final response = await http.post(
-        Uri.parse('$baseUrl$endpoint'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      );
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl$endpoint'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
@@ -69,6 +80,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
         await settings.setLoggedIn(true);
         await settings.setRole(data['role']);
+        await settings.setOwnerId(data['owner_id']?.toString());
         ref.read(roleProvider.notifier).state = data['role'];
         
         final uname = data['username'] ?? data['technician_name'] ?? _usernameController.text;

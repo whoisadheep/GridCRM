@@ -12,37 +12,26 @@ class UpgradeDialog extends ConsumerStatefulWidget {
   ConsumerState<UpgradeDialog> createState() => _UpgradeDialogState();
 }
 
-class _UpgradeDialogState extends ConsumerState<UpgradeDialog>
-    with SingleTickerProviderStateMixin {
+class _UpgradeDialogState extends ConsumerState<UpgradeDialog> {
   bool _isChecking = false;
-  late AnimationController _shimmerController;
-
-  @override
-  void initState() {
-    super.initState();
-    _shimmerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2500),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _shimmerController.dispose();
-    super.dispose();
-  }
 
   Future<void> _checkActivationStatus() async {
     setState(() => _isChecking = true);
     try {
       final settings = ref.read(settingsProvider);
       final baseUrl = await settings.getBaseUrl();
-      final role = await settings.getRole();
-      final username = await settings.getUsername() ?? FirebaseAuth.instance.currentUser?.uid ?? 'Rudra';
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      final headers = <String, String>{};
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
 
-      final response = await http.get(
-        Uri.parse('$baseUrl/subscription/status?username=$username&role=$role'),
-      );
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/subscription/status'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

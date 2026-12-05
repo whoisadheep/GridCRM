@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../../core/image_upload_service.dart';
 import '../../models/call.dart';
 import 'customer_profile_screen.dart';
 import 'confirm_screen.dart';
+import '../widgets/taken_items_section.dart';
 
 class CallDetailScreen extends ConsumerStatefulWidget {
   final String callId;
@@ -25,18 +27,26 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
   bool _loading = true;
   bool _isUploading = false;
   final _noteCtrl = TextEditingController();
+  StreamSubscription<Call?>? _callSub;
+  late final Stream<List<CallImage>> _imagesStream;
 
   @override
   void initState() {
     super.initState();
+    _imagesStream = ref.read(imageUploadServiceProvider).streamCallImages(widget.callId);
     _loadDetail();
+  }
+
+  @override
+  void dispose() {
+    _callSub?.cancel();
+    _noteCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadDetail() async {
     final syncService = ref.read(syncServiceProvider);
-    // Firestore streams automatically, we can just use the stream instead of a future,
-    // but to keep it simple, we listen to it.
-    syncService.streamCallDetail(widget.callId).listen((call) {
+    _callSub = syncService.streamCallDetail(widget.callId).listen((call) {
       if (mounted) {
         setState(() {
           _call = call;
@@ -50,18 +60,22 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
     if (_noteCtrl.text.isEmpty && statusChange == null) return;
 
     final syncService = ref.read(syncServiceProvider);
+    final noteText = _noteCtrl.text;
     final payload = {
-      'note': _noteCtrl.text.isNotEmpty ? _noteCtrl.text : 'Status updated to $statusChange',
+      'note': noteText.isNotEmpty ? noteText : 'Status updated to $statusChange',
     };
     if (statusChange != null) {
       payload['status'] = statusChange;
     }
 
-    _noteCtrl.clear();
-    
-    await syncService.updateCall(widget.callId, payload);
-    
-    // The stream listener above will automatically trigger _loadDetail/rebuild
+    final updated = await syncService.updateCall(widget.callId, payload);
+    if (updated != null) {
+      _noteCtrl.clear();
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save update. Please try again.')),
+      );
+    }
   }
 
   Future<void> _reassignTechnician(String? techName) async {
@@ -166,10 +180,14 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
     if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (_call == null) return const Scaffold(body: Center(child: Text('Call not found or pending sync')));
 
+    final role = ref.watch(roleProvider);
     final baseColor = Theme.of(context).scaffoldBackgroundColor;
     final techsAsync = ref.watch(techniciansProvider);
     final techs = techsAsync.value ?? [];
-    final techNames = techs.map((t) => t['name'] as String).toList();
+    final techNames = techs
+        .map((t) => t['name']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toList();
     
     final availableTechs = List<String>.from(techNames);
     if (_call!.technicianAssigned != null && _call!.technicianAssigned!.isNotEmpty && !availableTechs.contains(_call!.technicianAssigned)) {
@@ -180,7 +198,7 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
       appBar: AppBar(
         title: Text('Call #${_call!.id}', style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: [
-          if (ref.read(roleProvider) == 'admin') ...[
+          if (role == 'admin') ...[
             IconButton(
               icon: const Icon(Icons.edit, color: Colors.blue),
               onPressed: () {
@@ -219,7 +237,7 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
               if (confirm == true) {
                 final syncService = ref.read(syncServiceProvider);
                 await syncService.deleteCall(widget.callId);
-                if (mounted) Navigator.pop(context);
+                if (context.mounted) Navigator.pop(context);
               }
             },
           ),
@@ -264,7 +282,7 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(_call!.customer?.phone ?? ''),
-                          if (ref.read(roleProvider) == 'admin' && _call!.customer?.phone != null && _call!.customer!.phone!.isNotEmpty)
+                          if (role == 'admin' && (_call!.customer?.phone.isNotEmpty ?? false))
                             GestureDetector(
                               onTap: _shareToWhatsApp,
                               child: ClayContainer(
@@ -311,7 +329,7 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
             ),
             const SizedBox(height: 32),
             
-            if (ref.read(roleProvider) == 'admin') ...[
+            if (role == 'admin') ...[
               // Re-assign Technician
               const Text('Assign Technician', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 16),
@@ -377,6 +395,11 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
             
             const SizedBox(height: 32),
             
+            // Items Taken for Servicing Section
+            TakenItemsSection(callId: widget.callId),
+
+            const SizedBox(height: 32),
+            
             // Photos Section
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -402,7 +425,7 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
             ),
             const SizedBox(height: 16),
             StreamBuilder<List<CallImage>>(
-              stream: ref.read(imageUploadServiceProvider).streamCallImages(widget.callId),
+              stream: _imagesStream,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
@@ -463,7 +486,7 @@ class _CallDetailScreenState extends ConsumerState<CallDetailScreen> {
                                   ),
                                 ),
                               ),
-                              if (ref.read(roleProvider) == 'admin')
+                              if (role == 'admin')
                                 Positioned(
                                   top: 4,
                                   right: 4,

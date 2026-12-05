@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:clay_containers/clay_containers.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../../core/sync_service.dart';
 import '../../core/settings.dart';
 
 class AssistantSheet extends ConsumerStatefulWidget {
@@ -27,10 +26,17 @@ class _AssistantSheetState extends ConsumerState<AssistantSheet> {
     super.initState();
     _initSpeech();
   }
-  
+
+  @override
+  void dispose() {
+    _speech.stop();
+    _controller.dispose();
+    super.dispose();
+  }
+
   void _initSpeech() async {
     await _speech.initialize();
-    setState(() {});
+    if (mounted) setState(() {});
   }
   
   void _listen() async {
@@ -63,25 +69,31 @@ class _AssistantSheetState extends ConsumerState<AssistantSheet> {
     });
     
     try {
-      final settings = SettingsService();
+      final settings = ref.read(settingsProvider);
       final baseUrl = await settings.getBaseUrl();
-      
-      final response = await http.post(
-        Uri.parse('$baseUrl/assistant'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'command': _controller.text,
-          'uid': FirebaseAuth.instance.currentUser?.uid,
-        }),
-      );
-      
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      final headers = <String, String>{'Content-Type': 'application/json'};
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/assistant'),
+            headers: headers,
+            body: jsonEncode({
+              'command': _controller.text,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+
+      if (!mounted) return;
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         setState(() {
           _message = data['message'] ?? "Command successful!";
           _controller.clear();
         });
-        // Auto-reloaded by stream
       } else {
         final data = jsonDecode(response.body);
         setState(() {
@@ -89,11 +101,13 @@ class _AssistantSheetState extends ConsumerState<AssistantSheet> {
         });
       }
     } catch (e) {
-      setState(() {
-        _message = "Error: Could not connect to assistant.";
-      });
+      if (mounted) {
+        setState(() {
+          _message = "Error: Could not connect to assistant.";
+        });
+      }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 

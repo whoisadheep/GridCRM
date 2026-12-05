@@ -101,7 +101,7 @@ class DownloadNotifier extends StateNotifier<DownloadState> {
           validateStatus: (status) => status != null && status < 400,
         ),
         onReceiveProgress: (received, total) {
-          if (total != -1) {
+          if (total != -1 && mounted) {
             state = state.copyWith(
               progress: received / total,
             );
@@ -148,6 +148,8 @@ class DownloadNotifier extends StateNotifier<DownloadState> {
           status: DownloadStatus.failed,
           error: 'Could not open installer: ${result.message}',
         );
+      } else if (mounted) {
+        state = state.copyWith(status: DownloadStatus.completed);
       }
     } catch (e) {
       state = state.copyWith(

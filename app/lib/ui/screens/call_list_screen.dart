@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:ui';
 import '../../core/sync_service.dart';
 import '../../core/settings.dart';
-import '../../models/call.dart';
 import 'quick_create_screen.dart';
 import 'dashboard_screen.dart';
 import 'settings_screen.dart';
@@ -50,18 +49,6 @@ class _CallListScreenState extends ConsumerState<CallListScreen> {
         _role = role;
         _techName = techName;
       });
-    }
-  }
-
-  Color _getPriorityColor(String priority) {
-    switch (priority.toLowerCase()) {
-      case 'high':
-        return const Color(0xFFFF5252);
-      case 'medium':
-        return const Color(0xFFFF9800);
-      case 'low':
-      default:
-        return Colors.grey;
     }
   }
 
@@ -114,7 +101,7 @@ class _CallListScreenState extends ConsumerState<CallListScreen> {
       final q = _searchQuery.toLowerCase();
       calls = calls.where((c) {
         final matchName = c.customer?.name?.toLowerCase().contains(q) ?? false;
-        final matchPhone = c.customer?.phone?.toLowerCase().contains(q) ?? false;
+        final matchPhone = c.customer?.phone.toLowerCase().contains(q) ?? false;
         final matchDesc = c.problemDescription.toLowerCase().contains(q);
         return matchName || matchPhone || matchDesc;
       }).toList();
@@ -369,20 +356,24 @@ class _CallListScreenState extends ConsumerState<CallListScreen> {
                             confirmDismiss: (direction) async {
                               final syncService = ref.read(syncServiceProvider);
                               if (direction == DismissDirection.endToStart) {
-                                await syncService.updateCall(callId, {
+                                final res = await syncService.updateCall(callId, {
                                   'priority': 'High',
                                   'note': 'Priority escalated to High via quick swipe.'
                                 });
                                 if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Marked as High Priority')));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(res != null ? 'Marked as High Priority' : 'Failed to update priority')),
+                                  );
                                 }
                               } else if (direction == DismissDirection.startToEnd) {
-                                await syncService.updateCall(callId, {
+                                final res = await syncService.updateCall(callId, {
                                   'status': 'Resolved',
                                   'note': 'Marked as Resolved via quick swipe.'
                                 });
                                 if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Marked as Resolved')));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(res != null ? 'Marked as Resolved' : 'Failed to update status')),
+                                  );
                                 }
                               }
                               return false;
@@ -511,8 +502,10 @@ class _CallListScreenState extends ConsumerState<CallListScreen> {
                                               ),
                                               const SizedBox(height: 16),
                                               
-                                              // Footer: Status Badge
-                                              Row(
+                                              // Footer: Status Badge & Taken Items Indicator
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 6,
                                                 children: [
                                                   Container(
                                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -529,6 +522,29 @@ class _CallListScreenState extends ConsumerState<CallListScreen> {
                                                       )
                                                     ),
                                                   ),
+                                                  if (call.takenItemsPendingCount > 0)
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.deepOrange.withValues(alpha: 0.12),
+                                                        borderRadius: BorderRadius.circular(8),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [
+                                                          Icon(Icons.inventory_2_outlined, size: 13, color: Colors.deepOrange[700]),
+                                                          const SizedBox(width: 4),
+                                                          Text(
+                                                            '${call.takenItemsPendingCount} item${call.takenItemsPendingCount == 1 ? '' : 's'} taken',
+                                                            style: TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight: FontWeight.w700,
+                                                              color: Colors.deepOrange[700],
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
                                                 ],
                                               )
                                             ],

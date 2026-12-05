@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'date_utils.dart';
 
 class Customer {
   final String? id;
@@ -18,18 +18,12 @@ class Customer {
   });
 
   factory Customer.fromJson(Map<String, dynamic> json, {String? docId}) {
-    String? parseDate(dynamic dateStr) {
-      if (dateStr == null) return null;
-      if (dateStr is Timestamp) return dateStr.toDate().toIso8601String();
-      return dateStr.toString();
-    }
-
     return Customer(
       id: docId ?? json['id']?.toString(),
-      name: json['name'],
-      phone: json['phone'],
-      address: json['address'],
-      createdAt: parseDate(json['created_at']),
+      name: json['name']?.toString(),
+      phone: json['phone']?.toString() ?? '',
+      address: json['address']?.toString(),
+      createdAt: parseFirestoreDate(json['created_at']),
       pastCalls: json['past_calls'],
     );
   }

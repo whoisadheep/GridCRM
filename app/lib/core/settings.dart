@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -43,18 +42,6 @@ class TrialStatusNotifier extends StateNotifier<TrialStatus> {
     await _settings.setProSubscribed(true);
     await refresh();
   }
-
-  Future<void> resetTrial() async {
-    await _settings.setProSubscribed(false);
-    await _settings.setTrialStartDate(DateTime.now());
-    await refresh();
-  }
-
-  Future<void> expireTrial() async {
-    await _settings.setProSubscribed(false);
-    await _settings.setTrialStartDate(DateTime.now().subtract(const Duration(days: 4)));
-    await refresh();
-  }
 }
 
 final trialStatusProvider = StateNotifierProvider<TrialStatusNotifier, TrialStatus>((ref) {
@@ -66,10 +53,8 @@ class SettingsService {
   static const int totalTrialDays = 3;
 
   Future<String> getBaseUrl() async {
-    return 'https://gridcrm.onrender.com/api'; // Can be made dynamic later
+    return 'https://gridcrm.onrender.com/api';
   }
-
-  Future<void> setBaseUrl(String url) async {}
 
   Future<bool> isLoggedIn() async {
     final prefs = await SharedPreferences.getInstance();
@@ -91,9 +76,26 @@ class SettingsService {
     await prefs.setBool('is_logged_in', false);
     await prefs.remove('role');
     await prefs.remove('username');
+    await prefs.remove('owner_id');
     await prefs.remove('assigned_technician_name');
     await prefs.remove('trial_start_date');
     await prefs.remove('is_pro_subscribed');
+  }
+
+  Future<String?> getOwnerId() async {
+    final prefs = await SharedPreferences.getInstance();
+    final ownerId = prefs.getString('owner_id');
+    if (ownerId != null && ownerId.isNotEmpty) return ownerId;
+    return FirebaseAuth.instance.currentUser?.uid;
+  }
+
+  Future<void> setOwnerId(String? ownerId) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (ownerId == null || ownerId.isEmpty) {
+      await prefs.remove('owner_id');
+    } else {
+      await prefs.setString('owner_id', ownerId);
+    }
   }
 
   Future<String?> getUsername() async {

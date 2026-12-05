@@ -1,8 +1,8 @@
 {
   "_comment": "The app now uses GitHub Releases API as the primary source for updates. This file serves as a fallback.",
-  "latest_version": "1.0.5",
+  "latest_version": "1.0.7",
   "min_required_version": "1.0.0",
-  "update_url": "https://github.com/whoisadheep/GridCRM/releases/download/1.0.5/app-release.apk",
-  "release_notes": "Added technician image upload and automatic GitHub updates.",
+  "update_url": "https://github.com/whoisadheep/GridCRM/releases/download/1.0.7/app-release.apk",
+  "release_notes": "Added Items Taken for Servicing photo checklist, security/auth hardening, and offline/stability fixes.",
   "force_update": false
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:clay_containers/clay_containers.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../core/settings.dart';
 import '../../core/sync_service.dart';
 import '../../core/app_update_service.dart';
@@ -21,6 +22,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _role = 'admin';
   String? _selectedTech;
   bool _pushEnabled = true;
+  String _appVersion = '1.0.6';
 
   @override
   void initState() {
@@ -33,27 +35,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final role = await settings.getRole();
     final tech = await settings.getAssignedTechnician();
     final push = await settings.getPushNotificationsEnabled();
+    final pkg = await PackageInfo.fromPlatform();
+    if (!mounted) return;
     setState(() {
       _role = role;
       _selectedTech = tech;
       _pushEnabled = push;
+      _appVersion = pkg.version;
     });
-  }
-
-  Future<void> _saveSettings() async {
-    final settings = ref.read(settingsProvider);
-    await settings.setRole(_role);
-    await settings.setAssignedTechnician(_selectedTech);
-    
-    // Initialize push notifications if they just switched to technician
-    ref.read(syncServiceProvider).enablePushNotifications();
-    
-    // Auto reloaded by stream in other screens
-    
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings saved')));
-      Navigator.pop(context);
-    }
   }
 
   Future<void> _logout() async {
@@ -277,13 +266,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _buildSettingsTile(
             icon: Icons.info_outline,
             title: 'About Grid CRM',
-            trailing: const Text('v1.0.0', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.bold)),
+            trailing: Text('v$_appVersion', style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.bold)),
             onTap: () {
               showDialog(
                 context: context,
                 builder: (context) => AlertDialog(
                   title: const Text('Grid CRM'),
-                  content: const Text('Version 1.0.0\nDesigned for seamless CRM management and dispatch.'),
+                  content: Text('Version $_appVersion\nDesigned for seamless CRM management and dispatch.'),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))
                   ],

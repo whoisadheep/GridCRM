@@ -1,15 +1,11 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'ui/screens/call_list_screen.dart';
 import 'ui/screens/login_screen.dart';
 import 'core/settings.dart';
-import 'core/sync_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +27,6 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
-    _initSyncListener();
     _checkLogin();
   }
 
@@ -55,15 +50,6 @@ class _MyAppState extends ConsumerState<MyApp> {
         _isLoading = false;
       });
     }
-  }
-
-  void _initSyncListener() {
-    Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) {
-      if (!results.contains(ConnectivityResult.none)) {
-        // We are online! Trigger sync.
-        ref.read(syncServiceProvider).syncPendingActions(ref);
-      }
-    });
   }
 
   @override

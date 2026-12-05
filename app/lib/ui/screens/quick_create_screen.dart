@@ -26,6 +26,13 @@ class _QuickCreateScreenState extends ConsumerState<QuickCreateScreen> {
     _speech = stt.SpeechToText();
   }
 
+  @override
+  void dispose() {
+    _speech.stop();
+    _textController.dispose();
+    super.dispose();
+  }
+
   void _listen() async {
     if (!_isListening) {
       bool available = await _speech.initialize(
@@ -55,21 +62,20 @@ class _QuickCreateScreenState extends ConsumerState<QuickCreateScreen> {
 
     setState(() => _isLoading = true);
     final extracted = await syncService.extractCallInfo(text);
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (mounted) {
-      if (extracted != null) {
-        extracted['raw_input'] = text;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => ConfirmScreen(initialData: extracted)),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to extract. Enter manually.')),
-        );
-        _submitManual();
-      }
+    if (extracted.isNotEmpty) {
+      extracted['raw_input'] = text;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => ConfirmScreen(initialData: extracted)),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to extract. Enter manually.')),
+      );
+      _submitManual();
     }
   }
 

@@ -10,7 +10,8 @@ def create_app():
     load_dotenv()
     
     app = Flask(__name__)
-    CORS(app)
+    allowed_origins = os.environ.get('CORS_ORIGINS', '*')
+    CORS(app, resources={r"/api/*": {"origins": allowed_origins.split(',') if allowed_origins != '*' else '*'}})
 
     # Initialize Firebase Admin
     if not firebase_admin._apps:
@@ -34,4 +35,5 @@ def create_app():
 app = create_app()
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', debug=True, port=5000)
+    debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    app.run(host='0.0.0.0', debug=debug_mode, port=5000)

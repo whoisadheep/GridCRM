@@ -69,46 +69,54 @@ class _TechnicianManagementScreenState extends ConsumerState<TechnicianManagemen
       }
     );
 
-    if (result == true) {
-      final name = editNameCtrl.text.trim();
-      final pin = editPinCtrl.text.trim();
-      final phone = editPhoneCtrl.text.trim();
-      final email = editEmailCtrl.text.trim();
-      final specialty = editSpecialtyCtrl.text.trim();
+    try {
+      if (result == true) {
+        final name = editNameCtrl.text.trim();
+        final pin = editPinCtrl.text.trim();
+        final phone = editPhoneCtrl.text.trim();
+        final email = editEmailCtrl.text.trim();
+        final specialty = editSpecialtyCtrl.text.trim();
 
-      if (name.isEmpty || pin.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Name and PIN are required.')));
+        if (name.isEmpty || pin.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Name and PIN are required.')));
+          }
+          return;
         }
-        return;
+
+        try {
+          bool success = false;
+          if (isEdit) {
+            success = await ref.read(syncServiceProvider).updateTechnician(
+              tech['id'], name, pin, phone: phone, email: email, specialty: specialty
+            );
+          } else {
+            success = await ref.read(syncServiceProvider).addTechnician(
+              name, pin, phone: phone, email: email, specialty: specialty
+            );
+          }
+
+          if (success && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(isEdit ? 'Technician updated' : 'Technician added'))
+            );
+          } else if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Operation failed. Name might be taken.'))
+            );
+          }
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+          }
+        }
       }
-
-      try {
-        bool success = false;
-        if (isEdit) {
-          success = await ref.read(syncServiceProvider).updateTechnician(
-            tech!['id'], name, pin, phone: phone, email: email, specialty: specialty
-          );
-        } else {
-          success = await ref.read(syncServiceProvider).addTechnician(
-            name, pin, phone: phone, email: email, specialty: specialty
-          );
-        }
-
-        if (success && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(isEdit ? 'Technician updated' : 'Technician added'))
-          );
-        } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Operation failed. Name might be taken.'))
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-        }
-      }
+    } finally {
+      editNameCtrl.dispose();
+      editPinCtrl.dispose();
+      editPhoneCtrl.dispose();
+      editEmailCtrl.dispose();
+      editSpecialtyCtrl.dispose();
     }
   }
 
@@ -263,8 +271,29 @@ class _TechnicianManagementScreenState extends ConsumerState<TechnicianManagemen
                               ),
                               child: const Icon(Icons.delete, color: Colors.white),
                             ),
-                            onDismissed: (direction) {
-                              ref.read(syncServiceProvider).deleteTechnician(t['id']);
+                            confirmDismiss: (direction) async {
+                              final confirm = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('Remove Technician?'),
+                                  content: Text('Delete ${t['name'] ?? 'this technician'}?'),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('Delete', style: TextStyle(color: Colors.red)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirm != true) return false;
+                              final ok = await ref.read(syncServiceProvider).deleteTechnician(t['id']);
+                              if (!ok && mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Failed to delete technician')),
+                                );
+                              }
+                              return ok;
                             },
                             child: ClayContainer(
                               color: baseColor,

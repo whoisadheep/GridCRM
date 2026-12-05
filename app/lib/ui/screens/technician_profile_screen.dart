@@ -26,16 +26,32 @@ class _TechnicianProfileScreenState extends ConsumerState<TechnicianProfileScree
     _specialtyCtrl = TextEditingController(text: widget.technician['specialty'] ?? '');
   }
 
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
+    _specialtyCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _saveProfile() async {
+    final techId = widget.technician['id']?.toString() ?? '';
+    final techName = widget.technician['name']?.toString() ?? '';
+    final techPin = widget.technician['pin']?.toString() ?? '';
+    if (techId.isEmpty || techName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid technician profile data')));
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
       final success = await ref.read(syncServiceProvider).updateTechnician(
-        widget.technician['id'], 
-        widget.technician['name'], 
-        widget.technician['pin'], 
-        phone: _phoneCtrl.text.trim(), 
-        email: _emailCtrl.text.trim(), 
-        specialty: _specialtyCtrl.text.trim()
+        techId,
+        techName,
+        techPin,
+        phone: _phoneCtrl.text.trim(),
+        email: _emailCtrl.text.trim(),
+        specialty: _specialtyCtrl.text.trim(),
       );
       if (success && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated successfully')));

@@ -41,15 +41,19 @@ class ImageUploadService {
 
   ImageUploadService(this._ref);
 
-  Stream<List<CallImage>> streamCallImages(String callId) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return Stream.value([]);
-    
-    return _firestore
+  Stream<List<CallImage>> streamCallImages(String callId) async* {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      yield [];
+      return;
+    }
+    final ownerId = await _ref.read(settingsProvider).getOwnerId() ?? user.uid;
+
+    yield* _firestore
         .collection('calls')
         .doc(callId)
         .collection('images')
-        .where('ownerId', isEqualTo: uid)
+        .where('ownerId', isEqualTo: ownerId)
         .snapshots()
         .map((snapshot) {
           final images = snapshot.docs.map((doc) => CallImage.fromDocument(doc)).toList();
@@ -67,16 +71,17 @@ class ImageUploadService {
       final bytes = await File(file.path).readAsBytes();
       final base64String = base64Encode(bytes);
 
-      // Get user display name from settings
+      // Get user display name and ownerId from settings
       final settings = _ref.read(settingsProvider);
       final username = await settings.getUsername() ?? 'Unknown';
+      final ownerId = await settings.getOwnerId() ?? user.uid;
 
       // Save directly to Firestore subcollection
       await _firestore.collection('calls').doc(callId).collection('images').add({
         'image_data': base64String,
         'uploaded_by': username,
         'uploaded_at': FieldValue.serverTimestamp(),
-        'ownerId': user.uid,
+        'ownerId': ownerId,
       });
     } catch (e) {
       print('Failed to upload image: $e');
